@@ -208,7 +208,8 @@ namespace gte
                 return false;
             }
 
-            return output.write((char const*)& mBits[0], size * sizeof(mBits[0])).good();
+            // Use data() because mBits is empty for the number zero.
+            return output.write((char const*)mBits.data(), size * sizeof(uint32_t)).good();
         }
 
         bool Read(std::istream& input)
@@ -225,7 +226,7 @@ namespace gte
             }
 
             mBits.resize(size);
-            return input.read((char*)& mBits[0], size * sizeof(mBits[0])).good();
+            return input.read((char*)mBits.data(), size * sizeof(uint32_t)).good();
         }
 
     private:
