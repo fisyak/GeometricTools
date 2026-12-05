@@ -3,13 +3,14 @@
 // Distributed under the Boost Software License, Version 1.0.
 // https://www.boost.org/LICENSE_1_0.txt
 // https://www.geometrictools.com/License/Boost/LICENSE_1_0.txt
-// File Version: 8.0.2025.05.10
+// File Version: 8.0.2026.12.05
 
 #pragma once
 
 // The line is represented by P+t*D, where P is an origin point, D is a
-// unit-length direction vector, and t is any real number.  The user must
-// ensure that D is unit length.
+// nonzero direction vector, and t is any real number. In some cases, D must
+// be unit length. In some cases using exact rational arithmetic, D is not
+// required to be unit length.
 
 #include <Mathematics/Vector.h>
 #include <cstdint>
@@ -35,7 +36,7 @@ namespace gte
         {
         }
 
-        // Public member access.  The direction must be unit length.
+        // Public member access.
         Vector<N, Real> origin, direction;
 
     public:

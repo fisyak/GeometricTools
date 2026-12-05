@@ -3,7 +3,7 @@
 // Distributed under the Boost Software License, Version 1.0.
 // https://www.boost.org/LICENSE_1_0.txt
 // https://www.geometrictools.com/License/Boost/LICENSE_1_0.txt
-// File Version: 8.0.2026.06.08
+// File Version: 8.0.2026.12.05
 
 #pragma once
 
@@ -231,7 +231,7 @@ namespace gte
         }
 
         // The number must be of the form "x" or "+x" or "-x", where x is a
-        // positive integer with nonzero leading digit.
+        // positive integer. Leading zero-valued digits are allowed.
         BSNumber(std::string const& number)
         {
             LogAssert(number.size() > 0, "A number must be specified.");
@@ -709,17 +709,17 @@ namespace gte
         }
 #endif
 
-    private:
         // Helper for converting a string to a BSNumber. The string must be
         // valid for a nonnegative integer without a leading '+' sign.
         static BSNumber ConvertToInteger(std::string const& number)
         {
+            LogAssert(number.find_first_of("0123456789") == 0, "Invalid number format.");
+            LogAssert(number.find_first_not_of("0123456789") == std::string::npos, "Invalid number format.");
+
             int32_t digit = static_cast<int32_t>(number.back()) - static_cast<int32_t>('0');
             BSNumber x(digit);
             if (number.size() > 1)
             {
-                LogAssert(number.find_first_of("123456789") == 0, "Invalid number format.");
-                LogAssert(number.find_first_not_of("0123456789") == std::string::npos, "Invalid number format.");
                 BSNumber ten(10), pow10(10);
                 for (size_t i = 1, j = number.size() - 2; i < number.size(); ++i, --j)
                 {
@@ -739,6 +739,8 @@ namespace gte
 #endif
             return x;
         }
+
+    private:
 
         // Helpers for operator==, operator<, operator+, operator-.
         static bool EqualIgnoreSign(BSNumber const& n0, BSNumber const& n1)

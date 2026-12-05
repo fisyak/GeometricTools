@@ -3,7 +3,7 @@
 // Distributed under the Boost Software License, Version 1.0.
 // https://www.boost.org/LICENSE_1_0.txt
 // https://www.geometrictools.com/License/Boost/LICENSE_1_0.txt
-// File Version: 8.0.2026.02.19
+// File Version: 8.0.2026.12.05
 
 #pragma once
 
@@ -267,7 +267,7 @@ namespace gte
             {
                 if (decimal > 0)
                 {
-                    if (decimal < fpNumber.size())
+                    if (decimal + 1 < fpNumber.size())
                     {
                         // The number is "x.y".
                         BSNumber<UInteger> intPart = BSNumber<UInteger>::ConvertToInteger(fpNumber.substr(0, decimal));
@@ -285,6 +285,10 @@ namespace gte
                 else
                 {
                     // The number is ".y".
+                    LogAssert(
+                        fpNumber != ".",
+                        "The number has no digits.");
+
                     BSRational frcPart = ConvertToFraction(fpNumber.substr(1));
                     mNumerator = frcPart.mNumerator;
                     mDenominator = frcPart.mDenominator;
@@ -296,7 +300,12 @@ namespace gte
                 mNumerator = BSNumber<UInteger>::ConvertToInteger(fpNumber);
                 mDenominator = 1;
             }
-            mNumerator.SetSign(sign);
+
+            // A zero numerator has no bits, so its sign must remain zero.
+            if (mNumerator.GetSign() != 0)
+            {
+                mNumerator.SetSign(sign);
+            }
 
 #if defined(GTE_BINARY_SCIENTIFIC_SHOW_DOUBLE)
             mValue = (double)*this;
@@ -323,6 +332,29 @@ namespace gte
             double output{};
             Convert(*this, FE_TONEAREST, output);
             return output;
+        }
+
+        // Representations of infinity, stored as +1/0 and -1/0. They can be
+        // compared, negated and converted to 'float' or 'double'. The binary
+        // arithmetic operators do not support them and throw an exception.
+        static BSRational PositiveInfinity()
+        {
+            BSRational positiveInfinity(1);
+            positiveInfinity.mDenominator = BSNumber<UInteger>(0);
+#if defined(GTE_BINARY_SCIENTIFIC_SHOW_DOUBLE)
+            positiveInfinity.mValue = (double)positiveInfinity;
+#endif
+            return positiveInfinity;
+        }
+
+        static BSRational NegativeInfinity()
+        {
+            BSRational negativeInfinity(-1);
+            negativeInfinity.mDenominator = BSNumber<UInteger>(0);
+#if defined(GTE_BINARY_SCIENTIFIC_SHOW_DOUBLE)
+            negativeInfinity.mValue = (double)negativeInfinity;
+#endif
+            return negativeInfinity;
         }
 
         // Assignment.
@@ -356,7 +388,12 @@ namespace gte
         inline void SetSign(int32_t sign)
         {
             mNumerator.SetSign(sign);
-            mDenominator.SetSign(1);
+
+            // The denominator of an infinity is zero and must remain so.
+            if (mDenominator.GetSign() != 0)
+            {
+                mDenominator.SetSign(1);
+            }
 #if defined(GTE_BINARY_SCIENTIFIC_SHOW_DOUBLE)
             mValue = sign * std::fabs(mValue);
 #endif
@@ -364,7 +401,11 @@ namespace gte
 
         inline int32_t GetSign() const
         {
-            return mNumerator.GetSign() * mDenominator.GetSign();
+            // The denominator is zero only for infinities, in which case the
+            // numerator stores the sign.
+            return mDenominator.GetSign() != 0 ?
+                mNumerator.GetSign() * mDenominator.GetSign() :
+                mNumerator.GetSign();
         }
 
         inline void Negate()
@@ -465,12 +506,20 @@ namespace gte
 
         BSRational operator-() const
         {
-            return BSRational(-mNumerator, mDenominator);
+            // Negate a copy. The two-argument constructor cannot be used here
+            // because it rejects the zero denominator of an infinity.
+            BSRational result = *this;
+            result.Negate();
+            return result;
         }
 
         // Arithmetic.
         BSRational operator+(BSRational const& r) const
         {
+            LogAssert(
+                mDenominator.mSign != 0 && r.mDenominator.mSign != 0,
+                "Arithmetic on infinity is not supported.");
+
             BSNumber<UInteger> product0 = mNumerator * r.mDenominator;
             BSNumber<UInteger> product1 = mDenominator * r.mNumerator;
             BSNumber<UInteger> numerator = product0 + product1;
@@ -489,6 +538,10 @@ namespace gte
 
         BSRational operator-(BSRational const& r) const
         {
+            LogAssert(
+                mDenominator.mSign != 0 && r.mDenominator.mSign != 0,
+                "Arithmetic on infinity is not supported.");
+
             BSNumber<UInteger> product0 = mNumerator * r.mDenominator;
             BSNumber<UInteger> product1 = mDenominator * r.mNumerator;
             BSNumber<UInteger> numerator = product0 - product1;
@@ -507,6 +560,10 @@ namespace gte
 
         BSRational operator*(BSRational const& r) const
         {
+            LogAssert(
+                mDenominator.mSign != 0 && r.mDenominator.mSign != 0,
+                "Arithmetic on infinity is not supported.");
+
             BSNumber<UInteger> numerator = mNumerator * r.mNumerator;
 
             // Complex expressions can lead to 0/denom, where denom is not 1.
@@ -523,7 +580,13 @@ namespace gte
 
         BSRational operator/(BSRational const& r) const
         {
-            LogAssert(r.mNumerator.mSign != 0, "Division by zero in BSRational::operator/.");
+            LogAssert(
+                mDenominator.mSign != 0 && r.mDenominator.mSign != 0,
+                "Arithmetic on infinity is not supported.");
+
+            LogAssert(
+                r.mNumerator.mSign != 0,
+                "Division by zero in BSRational::operator/.");
 
             BSNumber<UInteger> numerator = mNumerator * r.mDenominator;
 
@@ -632,6 +695,11 @@ namespace gte
         if (numPrecBlocks >= maxNumBlocks)
         {
             LogError("The maximum precision has been exceeded.");
+        }
+
+        if (input.GetDenominator().GetSign() == 0)
+        {
+            LogError("BSNumber does not have a representation for infinities.");
         }
 
         if (input.GetSign() == 0)
@@ -783,6 +851,14 @@ namespace gte
     void Convert(BSRational<UInteger> const& input, int32_t precision,
         int32_t roundingMode, BSRational<UInteger>& output)
     {
+        if (input.GetDenominator().GetSign() == 0)
+        {
+            // The input is a rational infinity. The output is the same
+            // rational infinity.
+            output = input;
+            return;
+        }
+
         BSNumber<UInteger> numerator;
         Convert(input, precision, roundingMode, numerator);
         output = BSRational<UInteger>(numerator);
@@ -793,6 +869,17 @@ namespace gte
     void Convert(BSRational<UInteger> const& input, int32_t roundingMode, FPType& output)
     {
         static_assert(std::is_floating_point<FPType>::value, "Invalid floating-point type.");
+
+        if (input.GetDenominator().GetSign() == 0)
+        {
+            // The input is a rational infinity. The output is the same-sign
+            // floating-point infinity.
+            output = (input.GetSign() > 0 ?
+                std::numeric_limits<FPType>::infinity() :
+                -std::numeric_limits<FPType>::infinity());
+            return;
+        }
+
         BSNumber<UInteger> number;
         Convert(input, std::numeric_limits<FPType>::digits, roundingMode, number);
         output = static_cast<FPType>(number);
@@ -901,6 +988,13 @@ namespace std
         {
             *exponent = 0;
             return gte::BSRational<UInteger>(0);
+        }
+
+        if (x.GetDenominator().GetSign() == 0)
+        {
+            // An infinity has no fraction-exponent decomposition.
+            *exponent = 0;
+            return x;
         }
 
         gte::BSRational<UInteger> result = x;
